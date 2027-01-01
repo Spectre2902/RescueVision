@@ -150,6 +150,18 @@ class BloodSegmenter:
 
 
 # ---------------------------------------------------------------- stage 2b
+FACE_MODEL_URL = ('https://storage.googleapis.com/mediapipe-models/face_landmarker/'
+                  'face_landmarker/float16/1/face_landmarker.task')
+
+
+def face_landmarker_model():
+    path = os.path.join(os.path.expanduser('~'), '.cache', 'rescuevision', 'face_landmarker.task')
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        urllib.request.urlretrieve(FACE_MODEL_URL, path)
+    return path
+
+
 class ConsciousnessMonitor:
     def __init__(self, fps):
         import mediapipe as mp
@@ -159,16 +171,34 @@ class ConsciousnessMonitor:
         from pose_estimation import HeadPoseEstimator
         from utils import get_landmarks
         self.AttentionScorer, self.get_landmarks, self.fps = AttentionScorer, get_landmarks, fps
-        self.mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=False, min_detection_confidence=0.5,
-                                                    min_tracking_confidence=0.5, refine_landmarks=True)
         self.eye, self.pose, self.scorer = EyeDetector(show_processing=False), HeadPoseEstimator(show_axis=False), None
+        if hasattr(mp, 'solutions'):            # older MediaPipe: legacy Face Mesh API
+            mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=False, min_detection_confidence=0.5,
+                                                   min_tracking_confidence=0.5, refine_landmarks=True)
+            self._detect = lambda rgb, t: mesh.process(rgb).multi_face_landmarks
+        else:                                   # newer MediaPipe: Tasks API (same 478 landmarks)
+            from types import SimpleNamespace
+            from mediapipe.tasks import python as mp_tasks
+            from mediapipe.tasks.python import vision
+            opts = vision.FaceLandmarkerOptions(
+                base_options=mp_tasks.BaseOptions(model_asset_path=face_landmarker_model()),
+                running_mode=vision.RunningMode.VIDEO, num_faces=2)
+            landmarker, last_ms = vision.FaceLandmarker.create_from_options(opts), [-1]
+
+            def detect(rgb, t):
+                ms = max(int(t * 1000), last_ms[0] + 1)   # timestamps must strictly increase
+                last_ms[0] = ms
+                res = landmarker.detect_for_video(
+                    mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)), ms)
+                return [SimpleNamespace(landmark=f) for f in res.face_landmarks] or None
+            self._detect = detect
 
     def update(self, frame_bgr, t):
         if self.scorer is None:
             self.scorer = self.AttentionScorer(t_now=t)
         gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
         gray3 = np.repeat(gray[:, :, None], 3, axis=2)
-        lms = self.mesh.process(gray3).multi_face_landmarks
+        lms = self._detect(gray3, t)
         if not lms:
             return dict(face=False)
         size = frame_bgr.shape[1], frame_bgr.shape[0]
