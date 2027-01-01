@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RescueVision — in-car dashboard replay</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="screen">
+    <!-- top bar -->
+    <header class="topbar">
+      <div class="brand"><span class="logo">RV</span> RescueVision</div>
+      <div class="demo-pick">
+        <label for="demo">Replay</label>
+        <select id="demo"></select>
+      </div>
+      <div class="sys">
+        <span class="wifi" title="connected">&#x25CF;&#x25CF;&#x25CF;</span>
+        <span>23&deg;</span>
+        <span id="clock">--:--</span>
+      </div>
+    </header>
+
+    <!-- emergency banner -->
+    <div id="banner" class="banner hidden" role="alert">
+      <div class="banner-icon">!</div>
+      <div class="banner-text">
+        <strong id="banner-title">Emergency Response Activated</strong>
+        <span id="banner-sub">Playing high-pitched alert. Sending alert in <b id="countdown">10</b>s — tap Cancel if you're OK.</span>
+      </div>
+      <button id="cancel" class="btn btn-cancel">Cancel</button>
+    </div>
+
+    <div class="status-row">
+      <span id="status" class="status safe"><i></i><b>Monitoring Active</b> — <span id="status-text">All safe</span></span>
+      <span id="level" class="level lvl0">Level 0</span>
+    </div>
+
+    <main class="grid">
+      <section class="feeds">
+        <figure class="feed front">
+          <figcaption>FRONT</figcaption>
+          <video id="front" muted playsinline preload="auto"></video>
+          <div id="front-flag" class="chip chip-red hidden">Crash detected</div>
+        </figure>
+        <figure class="feed cabin">
+          <figcaption>IN-CABIN</figcaption>
+          <video id="cabin" muted playsinline preload="auto"></video>
+          <div id="cabin-standby" class="standby">Standby — occupant checks start when a crash is confirmed</div>
+          <div id="cabin-flag" class="chip chip-red hidden">In-cabin injury detected</div>
+          <div id="cabin-none" class="nofeed hidden">No in-cabin feed</div>
+        </figure>
+        <figure class="feed rear">
+          <figcaption>REAR</figcaption>
+          <div class="nofeed">Rear camera<br><small>not connected in this demo</small></div>
+        </figure>
+        <div class="card log">
+          <h3>Event log</h3>
+          <ol id="log"></ol>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="card">
+          <h3>Passenger injury summary</h3>
+          <ul class="checks">
+            <li id="chk-blood"><i></i>Blood detected <em></em></li>
+            <li id="chk-unresp"><i></i>Passenger unresponsive <em></em></li>
+            <li id="chk-face"><i></i>Face not visible <em></em></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Emergency actions</h3>
+          <ul class="actions">
+            <li id="act-services"><i></i>Alerted emergency services</li>
+            <li id="act-location"><i></i>Shared location and crash report</li>
+            <li id="act-contacts"><i></i>Notified 3 trusted contacts</li>
+          </ul>
+          <p class="note">Simulated in this demo: the pipeline writes <code>alert.json</code>.</p>
+        </div>
+        <div class="card map">
+          <h3>Location</h3>
+          <svg viewBox="0 0 240 110" class="mapsvg" aria-hidden="true">
+            <rect width="240" height="110" rx="8" fill="#1b2230"/>
+            <path d="M0 70 C60 60 90 90 140 72 S210 40 240 48" stroke="#2f3a4f" stroke-width="10" fill="none"/>
+            <path d="M120 0 L128 110" stroke="#2f3a4f" stroke-width="7"/>
+            <path d="M0 30 L240 22" stroke="#273043" stroke-width="5"/>
+            <circle cx="126" cy="70" r="14" fill="#ff4d5e" opacity=".25"/>
+            <circle cx="126" cy="70" r="6" fill="#ff4d5e"/>
+          </svg>
+          <p id="loc" class="loc">GPS not provided (demo)</p>
+        </div>
+        <button id="stop" class="btn btn-stop hidden">Stop Emergency Response</button>
+      </aside>
+    </main>
+
+    <section class="timeline">
+      <div class="controls">
+        <button id="play" class="btn btn-ghost" aria-label="Play">&#9654; Play</button>
+        <button id="restart" class="btn btn-ghost" aria-label="Restart">&#8634;</button>
+        <label class="mute"><input type="checkbox" id="sound" checked> Alarm sound</label>
+        <span id="time" class="time">0.0s</span>
+      </div>
+      <canvas id="chart" height="90" aria-label="Detection timeline"></canvas>
+      <div class="legend">
+        <span class="lg crash">crash confidence (front)</span>
+        <span class="lg blood">blood coverage % (cabin)</span>
+        <span class="lg eyes">eyes closed / head slumped</span>
+        <span class="lg flag">confirmed</span>
+      </div>
+    </section>
+
+    <footer class="climate">
+      <span class="slider"><i style="width:45%"></i></span>
+      <span>26&deg;</span><span class="pill">AUTO</span><span class="pill">A/C</span>
+      <span class="pill">&#10052;</span>
+      <span class="slider"><i style="width:60%"></i></span>
+    </footer>
+  </div>
+  <p class="disclaimer">Replay of a RescueVision pipeline run. Prototype: triage levels are simple rules, not a medical assessment; alerts are simulated.</p>
+  <script src="app.js"></script>
+</body>
+</html>

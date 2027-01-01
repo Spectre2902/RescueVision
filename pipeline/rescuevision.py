@@ -18,7 +18,10 @@ import collections
 import datetime as dt
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.request
 import uuid
 
@@ -43,6 +46,19 @@ def first_true(flags):
     return next((i for i, f in enumerate(flags) if f), None)
 
 
+def to_web_video(src, dst, height=480):
+    """Re-encode to browser-playable H.264 (needs ffmpeg); falls back to a plain copy."""
+    ff = shutil.which('ffmpeg')
+    if ff is None:
+        shutil.move(src, dst)
+        return False
+    subprocess.run([ff, '-y', '-loglevel', 'error', '-i', src, '-vf', f'scale=-2:min({height}\\,ih)',
+                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '28', '-preset', 'veryfast',
+                    '-movflags', '+faststart', '-an', dst], check=True)
+    os.remove(src)
+    return True
+
+
 def longest_run(flags):
     best = cur = 0
     for f in flags:
@@ -57,9 +73,13 @@ class CrashDetector:
         from ultralytics import YOLO
         self.model, self.conf, self.k, self.n, self.imgsz = YOLO(weights), conf, k, n, imgsz
 
-    def scan(self, video):
+    def scan(self, video, annotated_path=None):
         cap = cv2.VideoCapture(video)
         fps = cap.get(cv2.CAP_PROP_FPS) or 25
+        writer = None
+        if annotated_path:
+            w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            writer = cv2.VideoWriter(annotated_path, cv2.VideoWriter_fourcc(*'mp4v'), fps, (w, h))
         hits, confs, boxes, frames = [], [], [], []
         while True:
             ok, frame = cap.read()
@@ -67,12 +87,25 @@ class CrashDetector:
                 break
             r = self.model.predict(frame, conf=self.conf, imgsz=self.imgsz, verbose=False)[0]
             c = r.boxes.conf.cpu().numpy() if len(r.boxes) else np.zeros(0)
+            b = r.boxes.xyxy.cpu().numpy().astype(int) if len(c) else np.zeros((0, 4), int)
             hits.append(len(c) > 0)
             confs.append(float(c.max()) if len(c) else 0.0)
-            boxes.append(r.boxes.xyxy.cpu().numpy().astype(int) if len(c) else np.zeros((0, 4), int))
+            boxes.append(b)
             frames.append(frame if len(c) else None)   # keep only frames with detections
+            if writer is not None:
+                vis = frame.copy()
+                for (x1, y1, x2, y2), cc in zip(b, c):
+                    cv2.rectangle(vis, (x1, y1), (x2, y2), (40, 40, 255), 3)
+                    cv2.putText(vis, f'{cc:.2f}', (x1, max(y1 - 8, 20)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (40, 40, 255), 2)
+                writer.write(vis)
         cap.release()
-        idx = first_true(k_of_n(hits, self.k, self.n))
+        if writer is not None:
+            writer.release()
+        flags = k_of_n(hits, self.k, self.n)
+        self.timeline = dict(fps=fps, duration_s=round(len(hits) / fps, 2), conf_threshold=self.conf,
+                             k=self.k, n=self.n, conf=[round(c, 3) for c in confs],
+                             flagged=[int(f) for f in flags])
+        idx = first_true(flags)
         if idx is None:
             return dict(detected=False, frames_analysed=len(hits), fps=fps)
         # best evidence frame: highest confidence within the flagged stretch
@@ -151,10 +184,15 @@ class ConsciousnessMonitor:
 
 
 def analyse_cabin(video, start_s, window_s, blood=None, conscious_cls=None,
-                  process_fps=10, blood_every=5, k=3, n=5):
+                  process_fps=10, blood_every=5, k=3, n=5, annotated_path=None):
     cap = cv2.VideoCapture(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
     cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000)
+    writer, last_mask = None, None
+    if annotated_path:
+        fw, fh = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        writer = cv2.VideoWriter(annotated_path, cv2.VideoWriter_fourcc(*'mp4v'), fps, (fw, fh))
+    t_blood, t_state = [], []
     step = max(int(round(fps / process_fps)), 1)
     monitor, monitor_error = None, None
     if conscious_cls is not None:
@@ -172,7 +210,9 @@ def analyse_cabin(video, start_s, window_s, blood=None, conscious_cls=None,
             j = i // step
             if blood is not None and j % blood_every == 0:
                 c, prob, img = blood(frame)
-                cov.append(c)
+                cov.append(c); t_blood.append(round(t - start_s, 2))
+                last_mask = cv2.resize((prob > 0.5).astype(np.uint8), (frame.shape[1], frame.shape[0]),
+                                       interpolation=cv2.INTER_NEAREST).astype(bool)
                 if c > blood_best[0]:
                     vis = img.copy()
                     m = prob > 0.5
@@ -183,13 +223,24 @@ def analyse_cabin(video, start_s, window_s, blood=None, conscious_cls=None,
                     states.append(monitor.update(frame, t))
                 except Exception as e:
                     states.append(dict(face=False, error=str(e)))
+                t_state.append(round(t - start_s, 2))
+        if writer is not None:
+            vis = frame.copy()
+            if last_mask is not None and last_mask.any():
+                vis[last_mask] = (0.45 * vis[last_mask] + 0.55 * np.array([60, 60, 255])).astype(np.uint8)
+            writer.write(vis)
         i += 1
     cap.release()
+    if writer is not None:
+        writer.release()
 
     out = dict(seconds_analysed=round(min(i / fps, window_s), 1))
+    timeline = dict(start_s=start_s)
     if blood is not None:
         smooth = np.convolve(cov, np.ones(3) / 3, mode='same') if len(cov) >= 3 else np.array(cov)
         flagged = k_of_n(smooth >= blood.threshold, min(k, len(cov)) or 1, n)
+        timeline['blood'] = dict(t=t_blood, coverage_pct=[round(100 * c, 2) for c in cov],
+                                 flagged=[int(f) for f in flagged], threshold_pct=round(100 * blood.threshold, 3))
         out['blood'] = dict(detected=bool(any(flagged)), max_coverage_pct=round(100 * max(cov, default=0), 2),
                             samples=len(cov), snapshot=blood_best[1])
     if conscious_cls is not None:
@@ -203,6 +254,11 @@ def analyse_cabin(video, start_s, window_s, blood=None, conscious_cls=None,
                 eyes_closed_longest_s=round(longest_run([s.get('eyes_closed', False) for s in states]) / per_s, 1),
                 face_missing_longest_s=round(longest_run([not s.get('face') for s in states]) / per_s, 1),
                 samples=len(states))
+            timeline['consciousness'] = dict(
+                t=t_state, face=[int(bool(s.get('face'))) for s in states],
+                eyes_closed=[int(bool(s.get('eyes_closed'))) for s in states],
+                head_slumped=[int(bool(s.get('head_slumped'))) for s in states])
+    out['timeline'] = timeline
     return out
 
 
@@ -234,7 +290,7 @@ def build_alert(crash, cabin, lat=None, lon=None):
     strip = lambda d: {k: v for k, v in d.items() if k != 'snapshot'} if d else d
     cab = None
     if cabin is not None:
-        cab = {k: (strip(v) if isinstance(v, dict) else v) for k, v in cabin.items()}
+        cab = {k: (strip(v) if isinstance(v, dict) else v) for k, v in cabin.items() if k != 'timeline'}
     return dict(
         event_id=uuid.uuid4().hex[:12],
         created_utc=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
@@ -265,7 +321,10 @@ def main():
     os.makedirs(a.out, exist_ok=True)
 
     print('[1/3] Scanning dashcam for a crash...')
-    crash = CrashDetector(a.crash_weights, conf=a.crash_conf).scan(a.dashcam)
+    tmp = tempfile.mkdtemp()
+    detector = CrashDetector(a.crash_weights, conf=a.crash_conf)
+    crash = detector.scan(a.dashcam, annotated_path=os.path.join(tmp, 'front.mp4'))
+    to_web_video(os.path.join(tmp, 'front.mp4'), os.path.join(a.out, 'front.mp4'))
     print('      ', 'crash at %.1fs (conf %.2f)' % (crash['time_s'], crash['confidence']) if crash['detected'] else 'no crash')
 
     cabin = None
@@ -278,7 +337,9 @@ def main():
         blood = BloodSegmenter(a.blood_weights, thr) if a.blood_weights else None
         print(f'[2/3] Checking occupants (blood threshold {thr:.5f})...')
         cabin = analyse_cabin(a.cabin, crash['time_s'] if a.synced else 0.0, a.window, blood=blood,
-                              conscious_cls=None if a.no_consciousness else ConsciousnessMonitor)
+                              conscious_cls=None if a.no_consciousness else ConsciousnessMonitor,
+                              annotated_path=os.path.join(tmp, 'cabin.mp4'))
+        to_web_video(os.path.join(tmp, 'cabin.mp4'), os.path.join(a.out, 'cabin.mp4'))
 
     print('[3/3] Building alert...')
     alert = build_alert(crash, cabin, a.lat, a.lon)
@@ -290,6 +351,17 @@ def main():
     alert['snapshots'] = snaps
     with open(os.path.join(a.out, 'alert.json'), 'w') as f:
         json.dump(alert, f, indent=2)
+    timeline = dict(
+        clip=os.path.basename(a.dashcam), created_utc=alert['created_utc'],
+        front=dict(video='front.mp4', **detector.timeline),
+        crash_time_s=crash.get('time_s'),
+        cabin=None if cabin is None else dict(video='cabin.mp4', synced=a.synced,
+                                              # cabin t is relative to the crash time on the dashboard timeline
+                                              offset_s=crash['time_s'],
+                                              **cabin['timeline']),
+        alert=alert)
+    with open(os.path.join(a.out, 'timeline.json'), 'w') as f:
+        json.dump(timeline, f)
     print(json.dumps(alert, indent=2))
     if a.webhook and alert['triage']['level'] > 0:
         req = urllib.request.Request(a.webhook, data=json.dumps(alert).encode(),
