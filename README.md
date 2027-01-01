@@ -9,6 +9,8 @@ RescueVision started as our team's submission to **i.mobilothon 4.0** (Nov 2024)
 - **Unconsciousness check:** eyes closed or head slumped, from face landmarks.
 - **Pipeline and dashboard:** crash → occupant checks → triage level → alert, replayed on an in-car style screen.
 
+**Live demo:** [rescuevision-demo.netlify.app](https://rescuevision-demo.netlify.app), a dashboard replay of three real pipeline runs.
+
 <p align="center"><img src="docs/dashboard.png" alt="RescueVision dashboard replaying a crash" width="900"></p>
 
 ---
@@ -116,6 +118,8 @@ Every blood image in the dataset is a 1920×1080 film frame or phone screenshot,
 ## Try it
 
 ### 1. Dashboard (no GPU, no setup)
+
+Open the hosted version at **[rescuevision-demo.netlify.app](https://rescuevision-demo.netlify.app)**, or run it locally:
 
 ```bash
 cd dashboard
