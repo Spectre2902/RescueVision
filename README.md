@@ -12,7 +12,7 @@ Our AI-based system uses computer vision models to detect accidents and analyze 
 2. **Blood Detection Model**: A CNN-based model that analyzes video frames to detect blood, distinguishing it from other red objects.  
 3. **Unconsciousness Detection Model**: Uses head and eye position analysis to identify signs of unconsciousness in passengers.  
 
-Both models work together to provide immediate alerts and evidence in case of an accident. Data is stored securely in the cloud, with automatic deletion every 30 days to optimize storage.
+The three models work together to provide immediate alerts and evidence in case of an accident. Data is stored securely in the cloud, with automatic deletion every 30 days to optimize storage.
 
 ---
 
@@ -56,7 +56,8 @@ Both models work together to provide immediate alerts and evidence in case of an
 - Python 3.10  
 - TensorFlow (for CNN model)  
 - OpenCV  
-- YOLOv5 (for accident detection)  
+- Ultralytics YOLO (YOLOv8 / YOLO11) for accident detection  
+- MediaPipe (for unconsciousness detection)  
 
 ---
 
@@ -80,5 +81,23 @@ Both models work together to provide immediate alerts and evidence in case of an
 
 - Integration with IoT sensors for enhanced accident severity analysis.  
 - Expansion to include more injury indicators, such as posture analysis and vital signs monitoring.  
-- Real-time vehicle-to-vehicle (V2V) communication for collaborative road safety improvements.  
+- Real-time vehicle-to-vehicle (V2V) communication for collaborative road safety improvements.
 
+---
+
+## Data and weights
+
+Datasets, trained weights and training runs are not stored in git (they made the repo ~685 MB).
+
+- **Accident detection data**: download from Roboflow Universe (link in Credits), or use a zipped copy of `DashCam Collision Detection/data/`. The Colab notebook `DashCam Collision Detection/train_colab.ipynb` supports both.
+- **Blood detection data**: kept locally under `incabin_blood detection/dataset/` (`blood/` and `normal/`).
+- **Weights**: produced by the training notebooks. Released weights will be attached to GitHub Releases rather than committed.
+
+---
+
+## Credits
+
+- **Unconsciousness detection** (`faint_detection/`) is adapted from [Driver-State-Detection](https://github.com/e-candeloro/Driver-State-Detection) by Ettore Candeloro, released under the MIT License (see `faint_detection/LICENSE`).
+- **Accident detection dataset**: "Accident Detection Model" dataset from [Roboflow Universe](https://universe.roboflow.com/object-detection/accident-detection-model), licensed under CC BY 4.0.
+- **Blood detection dataset**: source to be added.
+- **Object detection** uses [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0).

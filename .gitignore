@@ -1,2 +1,19 @@
-incabin_blood detection/test
-DashCam Collision Detection/venv
+# Python / environments
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.ipynb_checkpoints/
+
+# Datasets: kept out of git (see README > Data and weights)
+DashCam Collision Detection/data/
+incabin_blood detection/dataset/
+incabin_blood detection/train/
+incabin_blood detection/val/
+incabin_blood detection/test/
+
+# Model weights and training runs
+*.pt
+*.h5
+*.onnx
+runs/
