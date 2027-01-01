@@ -172,6 +172,7 @@ class ConsciousnessMonitor:
         from utils import get_landmarks
         self.AttentionScorer, self.get_landmarks, self.fps = AttentionScorer, get_landmarks, fps
         self.eye, self.pose, self.scorer = EyeDetector(show_processing=False), HeadPoseEstimator(show_axis=False), None
+        self._close = lambda: None
         if hasattr(mp, 'solutions'):            # older MediaPipe: legacy Face Mesh API
             mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=False, min_detection_confidence=0.5,
                                                    min_tracking_confidence=0.5, refine_landmarks=True)
@@ -184,6 +185,7 @@ class ConsciousnessMonitor:
                 base_options=mp_tasks.BaseOptions(model_asset_path=face_landmarker_model()),
                 running_mode=vision.RunningMode.VIDEO, num_faces=2)
             landmarker, last_ms = vision.FaceLandmarker.create_from_options(opts), [-1]
+            self._close = landmarker.close
 
             def detect(rgb, t):
                 ms = max(int(t * 1000), last_ms[0] + 1)   # timestamps must strictly increase
@@ -263,6 +265,8 @@ def analyse_cabin(video, start_s, window_s, blood=None, conscious_cls=None,
     cap.release()
     if writer is not None:
         writer.release()
+    if monitor is not None:
+        monitor._close()   # close MediaPipe cleanly (avoids noisy errors at exit)
 
     out = dict(seconds_analysed=round(min(i / fps, window_s), 1))
     timeline = dict(start_s=start_s)
