@@ -28,3 +28,7 @@ Drag the `dashboard` folder (with `data/`) into Netlify Drop, or point any stati
 
 - **Real:** detections, timings, blood coverage and eyes-closed / head-slumped states all come from the models via `timeline.json`.
 - **Simulated:** the rear camera, GPS map, and the "alert sent" actions (the pipeline writes `alert.json`; it doesn't contact anyone).
+
+## Demo data in this repo
+
+`data/` holds three replayed runs. The dashcam clips come from the Roboflow Universe "Accident Detection Model" dataset (CC BY 4.0). The in-cabin clip is built from the repo's `images and videos/bleeding in accident.jpeg` example.

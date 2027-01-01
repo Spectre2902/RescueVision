@@ -1,0 +1,40 @@
+{
+  "event_id": "f6a6a36dedf4",
+  "created_utc": "2027-01-01T11:39:21+00:00",
+  "location": "not provided",
+  "crash": {
+    "detected": true,
+    "time_s": 3.6,
+    "confidence": 0.503,
+    "frames_analysed": 518,
+    "fps": 30.0
+  },
+  "occupant": {
+    "seconds_analysed": 6.0,
+    "blood": {
+      "detected": true,
+      "max_coverage_pct": 3.94,
+      "samples": 12
+    },
+    "consciousness": {
+      "available": true,
+      "unresponsive": false,
+      "eyes_closed_longest_s": 0.0,
+      "face_missing_longest_s": 6.0,
+      "samples": 60
+    }
+  },
+  "triage": {
+    "level": 2,
+    "label": "Crash - possible injury, check occupants",
+    "indicators": [
+      "visible blood",
+      "occupant face not visible"
+    ]
+  },
+  "disclaimer": "Prototype output. Triage levels are simple rules, not a medical assessment.",
+  "snapshots": [
+    "crash.jpg",
+    "blood.jpg"
+  ]
+}
